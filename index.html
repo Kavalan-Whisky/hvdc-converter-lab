@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>高壓直流輸電 HVDC Converter Lab — LCC 換相與 MMC 子模組平衡模擬</title>
+<style>
+:root{--bg:#0b1220;--panel:#131e33;--panel2:#0f1830;--line:#24365c;--txt:#e8eefc;--mut:#93a5c9;--acc:#ffb020;--acc2:#38bdf8;--ok:#34d399;--bad:#f87171;--vio:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:linear-gradient(180deg,#0b1220,#0d1730 60%,#0b1220);color:var(--txt);line-height:1.55}
+header{padding:22px 16px 8px;max-width:1180px;margin:auto}
+h1{font-size:clamp(22px,4.5vw,34px);margin:0 0 4px}
+h1 .en{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 6px}
+.warn{display:inline-block;background:#3a2403;border:1px solid #8a5a00;color:#ffd27a;border-radius:8px;padding:6px 10px;font-size:13px;margin-top:6px}
+main{max-width:1180px;margin:auto;padding:12px 16px 30px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 4px;font-size:19px}
+.card h3{margin:14px 0 6px;font-size:15px;color:var(--acc2)}
+.desc{color:var(--mut);font-size:14px;margin:0 0 12px}
+.grid{display:grid;gap:16px}
+@media(min-width:900px){.grid2{grid-template-columns:340px 1fr}.grid2b{grid-template-columns:1fr 1fr}}
+.ctrl{margin:10px 0}
+.ctrl label{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+.ctrl label b{color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+select,button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+canvas{width:100%;height:auto;background:#0a1122;border:1px solid var(--line);border-radius:10px;display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .k{font-size:12px;color:var(--mut)}
+.kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .u{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.bar{height:10px;background:#1c2b4d;border-radius:5px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}
+.tag.bad{color:var(--bad);border-color:var(--bad)}
+.note{font-size:13px;color:var(--mut)}
+.formula{font-family:ui-monospace,Menlo,Consolas,monospace;background:#0a1122;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:13px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin:6px 0}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ 高壓直流輸電 <span class="en">HVDC Converter Lab</span></h1>
+  <p class="sub">LCC 線路換相換流器的換相重疊角與諧波分析，以及 VSC／MMC 子模組電容電壓平衡模擬。</p>
+  <span class="warn">⚠️ 示意模型／教學模型：本頁為簡化教學模擬，<b>非工程設計工具</b>，不可用於實際換流站設計、保護整定或運轉決策。</span>
+</header>
+<main>
+
+<section class="card">
+  <h2>一、LCC 換相過程：重疊角 μ 與熄弧角 γ</h2>
+  <p class="desc">晶閘管橋換相時，因交流側電感（換相電抗 X<sub>c</sub>）使電流無法瞬間轉移，兩相短暫同時導通，形成重疊角 μ。逆變運轉時須保留足夠熄弧角 γ 讓晶閘管恢復阻斷，否則發生換相失敗。以下公式為經典 6 脈波橋教學模型（忽略電阻、假設直流電流平滑、交流電壓理想正弦）。</p>
+  <div class="formula">V<sub>d0</sub> = (3√2/π)·V<sub>LL</sub> ≈ 1.35·V<sub>LL</sub>　；　cos α − cos(α+μ) = √2·X<sub>c</sub>·I<sub>d</sub> / V<sub>LL</sub>　；　V<sub>d</sub> = V<sub>d0</sub>·cos α − (3/π)·X<sub>c</sub>·I<sub>d</sub>　；　γ = 180° − α − μ</div>
+  <div class="grid grid2" style="margin-top:14px">
+    <div>
+      <div class="btnrow">
+        <button data-preset="rect">整流 α=15°</button>
+        <button data-preset="inv">逆變 α=140°</button>
+        <button data-preset="weak">弱交流系統（大 X<sub>c</sub>）</button>
+        <button data-preset="fail">換相失敗情境</button>
+      </div>
+      <div class="ctrl"><label>換流變壓器二次側線電壓 V<sub>LL</sub> <b><span id="vVll">210</span> kV</b></label>
+        <input type="range" id="inVll" min="50" max="400" step="5" value="210"></div>
+      <div class="ctrl"><label>觸發角 α <b><span id="vAlpha">15</span>°</b></label>
+        <input type="range" id="inAlpha" min="0" max="165" step="1" value="15"></div>
+      <div class="ctrl"><label>直流電流 I<sub>d</sub> <b><span id="vId">2000</span> A</b></label>
+        <input type="range" id="inId" min="0" max="4000" step="50" value="2000"></div>
+      <div class="ctrl"><label>換相電抗 X<sub>c</sub>（每相） <b><span id="vXc">12</span> Ω</b></label>
+        <input type="range" id="inXc" min="0" max="60" step="0.5" value="12"></div>
+      <div class="ctrl"><label>脈波數</label>
+        <select id="inPulses" style="width:100%">
+          <option value="6">6 脈波（單橋）</option>
+          <option value="12" selected>12 脈波（雙橋串聯，相差 30°）</option>
+        </select></div>
+      <p class="note">12 脈波由 Y/Y 與 Y/Δ 兩橋串聯組成：直流電壓加倍，交流側 5、7 次特徵諧波互相抵消。本頁以兩座相同 6 脈波橋串聯、交流側依 Y/Δ 接線合成線電流之示意模型計算（5、7 次諧波因此抵消）。</p>
+    </div>
+    <div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">理想空載直流電壓 V<sub>d0</sub></div><div class="v" id="kVd0">–</div><div class="u">kV</div></div>
+        <div class="kpi"><div class="k">直流電壓 V<sub>d</sub></div><div class="v" id="kVd">–</div><div class="u">kV</div></div>
+        <div class="kpi"><div class="k">重疊角 μ</div><div class="v" id="kMu">–</div><div class="u">度（°）</div></div>
+        <div class="kpi"><div class="k">熄弧角 γ</div><div class="v" id="kGamma">–</div><div class="u">度（°）</div></div>
+        <div class="kpi"><div class="k">直流功率 P = V<sub>d</sub>·I<sub>d</sub></div><div class="v" id="kP">–</div><div class="u">MW</div></div>
+        <div class="kpi"><div class="k">無功需求 Q（近似）</div><div class="v" id="kQ">–</div><div class="u">Mvar</div></div>
+      </div>
+      <p id="verdict" style="margin:4px 0 10px"></p>
+      <div class="legend"><span><i style="background:#ffb020"></i>直流電壓 v<sub>d</sub>(θ)</span><span><i style="background:#38bdf8"></i>交流線電流 i<sub>a</sub>(θ)（正規化）</span><span>陰影＝重疊區間</span></div>
+      <canvas id="cvWave" width="860" height="320" aria-label="直流電壓與交流電流波形"></canvas>
+      <p class="note">波形為示意模型：重疊期間 v<sub>d</sub> 取進、出兩相線電壓平均值（出現凹口）；i<sub>a</sub> 在重疊期間線性轉移（梯形波）。實際波形受交流系統阻抗、濾波器與控制影響而不同。</p>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>二、諧波分析（DFT）</h2>
+  <p class="desc">對上節產生的 i<sub>a</sub>(θ) 與 v<sub>d</sub>(θ) 做一個週期的離散傅立葉分析。6 脈波特徵諧波為 6k±1 次（5、7、11、13…），幅值約為基波的 1/n，並受重疊角 μ 衰減（約 sin(nμ/2)/(nμ/2)）；直流側漣波主導次數為脈波數（6 脈波→6 次，12 脈波→12 次）。</p>
+  <div class="grid grid2b">
+    <div>
+      <h3>交流電流諧波（% 基波）</h3>
+      <canvas id="cvHarmI" width="520" height="260" aria-label="交流電流諧波長條圖"></canvas>
+      <p class="note" id="thdI"></p>
+    </div>
+    <div>
+      <h3>直流電壓漣波諧波（% V<sub>d</sub> 平均值）</h3>
+      <canvas id="cvHarmV" width="520" height="260" aria-label="直流電壓漣波諧波長條圖"></canvas>
+      <p class="note" id="thdV"></p>
+    </div>
+  </div>
+  <div style="overflow-x:auto"><table id="harmTable">
+    <thead><tr><th>次數 n</th><th>i<sub>a</sub> 幅值 (A 峰值)</th><th>% 基波</th><th>理論 1/n (%)</th><th>v<sub>d</sub> 漣波 (kV 峰值)</th><th>% V<sub>d</sub></th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>三、VSC／MMC 子模組電容平衡</h2>
+  <p class="desc">模組化多電平換流器（MMC）每橋臂串聯 N 個子模組，靠「排序平衡演算法」維持電容電壓一致：橋臂電流充電時優先投入電壓最低的子模組，放電時優先投入電壓最高者。本模擬為單相橋臂示意模型：上橋臂投入數 n ≈ (N/2)(1 − m·sinθ)，電容電流等於橋臂電流，逐步積分 dV/dt = i<sub>arm</sub>/C，並與「關閉平衡（固定投入前 n 個）」對照。</p>
+  <div class="grid grid2">
+    <div>
+      <div class="ctrl"><label>每橋臂子模組數 N <b><span id="vN">10</span></b></label>
+        <input type="range" id="inN" min="4" max="24" step="1" value="10"></div>
+      <div class="ctrl"><label>調變指數 m <b><span id="vM">0.90</span></b></label>
+        <input type="range" id="inM" min="0.3" max="1" step="0.01" value="0.9"></div>
+      <div class="ctrl"><label>子模組電容 C <b><span id="vC">8</span> mF</b></label>
+        <input type="range" id="inC" min="2" max="30" step="0.5" value="8"></div>
+      <div class="ctrl"><label>交流電流峰值 Î <b><span id="vIpk">1000</span> A</b></label>
+        <input type="range" id="inIpk" min="100" max="2500" step="50" value="1000"></div>
+      <div class="ctrl"><label>直流電壓 V<sub>dc</sub> <b><span id="vVdc">320</span> kV</b></label>
+        <input type="range" id="inVdc" min="100" max="800" step="10" value="320"></div>
+      <div class="ctrl"><label>電容平衡演算法</label>
+        <select id="inBal" style="width:100%">
+          <option value="on" selected>開啟（排序選擇投入）</option>
+          <option value="off">關閉（固定投入前 n 個）— 對照組</option>
+        </select></div>
+      <p class="note">初始電容電壓故意加入 ±2% 擾動，觀察平衡演算法如何拉回一致。模擬 6 個週期（50 Hz），每週期 360 步。</p>
+    </div>
+    <div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">子模組額定電壓 V<sub>dc</sub>/N</div><div class="v" id="kVsm">–</div><div class="u">kV</div></div>
+        <div class="kpi"><div class="k">輸出電平數 N+1</div><div class="v" id="kLevels">–</div><div class="u">電平</div></div>
+        <div class="kpi"><div class="k">電容電壓最大偏差</div><div class="v" id="kDev">–</div><div class="u">%（相對額定）</div></div>
+        <div class="kpi"><div class="k">輸出電壓 THD（2–40 次）</div><div class="v" id="kThd">–</div><div class="u">%</div></div>
+      </div>
+      <p id="mmcVerdict" style="margin:4px 0 10px"></p>
+      <div class="legend"><span><i style="background:#a78bfa"></i>上橋臂電容電壓範圍（min–max 帶）</span><span><i style="background:#34d399"></i>平均值</span></div>
+      <canvas id="cvCap" width="860" height="240" aria-label="子模組電容電壓範圍隨時間變化"></canvas>
+      <h3>輸出電壓階梯波形（最後一週期）</h3>
+      <canvas id="cvVout" width="860" height="240" aria-label="MMC 輸出電壓階梯波形"></canvas>
+      <p class="note" id="spwmNote"></p>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>模型假設與判讀重點</h2>
+  <p class="desc" style="margin-bottom:0">
+    • LCC 部分假設交流電壓理想、直流電流完全平滑、忽略換流變壓器電阻與交流系統諧波阻抗；Q 以 cos φ ≈ V<sub>d</sub>/V<sub>d0</sub> 近似（教學常用近似）。<br>
+    • γ 小於約 15°（教學用示意門檻，實際依晶閘管關斷時間與系統而定）時換相失敗風險大增；交流電壓跌落（V<sub>LL</sub> 下降）或 I<sub>d</sub>、X<sub>c</sub> 上升都會使 μ 變大、γ 變小。<br>
+    • MMC 部分為單相橋臂簡化：忽略橋臂電感、環流抑制、死區與損耗；橋臂電流直流分量依功率平衡設定。實際工程子模組數可達數百，平衡策略亦更精細。<br>
+    • 所有數值皆為範例／示意，非任何實際換流站參數。
+  </p>
+</section>
+</main>
+<footer>
+  <p>免責聲明：本網站為非營利教育用途之示意／教學模型，所有計算均為簡化近似，不構成工程設計、保護整定、運轉或投資建議。實際高壓直流系統設計須由合格工程師依適用標準與設備廠商資料進行。範例參數僅供教學演示。</p>
+  <p>HVDC Converter Lab — LCC 換相重疊角、諧波分析與 MMC 子模組電容平衡教學模擬。</p>
+</footer>
+
+<script>
+"use strict";
+var DEG=Math.PI/180;
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+
+/* ---------- LCC core ---------- */
+function lcc(p){
+  var Vll=p.Vll_kV, alpha=p.alphaDeg, Id=p.Id_A, Xc=p.Xc_ohm, pulses=p.pulses||6;
+  var bridges=pulses/6;
+  var Vd0one=(3*Math.sqrt(2)/Math.PI)*Vll;              // kV per bridge
+  var arg=Math.cos(alpha*DEG)-Math.sqrt(2)*Xc*Id/(Vll*1000);
+  var clamped=arg<-1||arg>1;
+  var mu=Math.acos(clamp(arg,-1,1))/DEG-alpha;          // overlap angle, deg
+  if(mu<0)mu=0;
+  var gamma=180-alpha-mu;                               // extinction angle
+  var Vd=bridges*(Vd0one*Math.cos(alpha*DEG)-(3/Math.PI)*Xc*Id/1000); // kV
+  var Vd0=bridges*Vd0one;
+  var P=Vd*Id/1000;                                     // MW (kV*A/1000)
+  var cosPhi=clamp(Vd/Vd0,-1,1);                        // displacement factor approx
+  var phi=Math.acos(Math.abs(cosPhi));
+  var Q=Math.abs(P)*Math.tan(phi);                      // Mvar absorbed (approx)
+  return {Vd0_kV:Vd0,Vd_kV:Vd,muDeg:mu,gammaDeg:gamma,P_MW:P,Q_Mvar:Q,
+          cosPhi:cosPhi,phiDeg:phi/DEG,clamped:clamped,
+          commutationRisk:(alpha>90&&gamma<15)};
+}
+/* instantaneous DC voltage of one 6-pulse bridge, theta in deg */
+function vdOne(thetaDeg,Vll_kV,alphaDeg,muDeg){
+  var x=((thetaDeg-alphaDeg)%60+60)%60;               // deg since firing instant
+  var A=(x+alphaDeg)*DEG, peak=Math.sqrt(2)*Vll_kV;
+  if(x<muDeg){ /* overlap: mean of incoming & outgoing line voltages */
+    return peak*0.5*(Math.cos(A-30*DEG)+Math.cos(A+30*DEG));
+  }
+  return peak*Math.cos(A-30*DEG);
+}
+function vdWaveform(p,n){
+  n=n||720;var out=new Array(n),pulses=p.pulses||6;
+  for(var i=0;i<n;i++){var th=i/n*360;
+    var v=vdOne(th,p.Vll_kV,p.alphaDeg,p.muDeg);
+    if(pulses===12)v+=vdOne(th-30,p.Vll_kV,p.alphaDeg,p.muDeg);
+    out[i]=v;}
+  return out;
+}
+/* phase-a line current of one bridge: 120-deg block, linear transfer over mu.
+   Shifted so fundamental lags by approx alpha+mu/2 (display convention). */
+function iaOne(thetaDeg,Id_A,muDeg,alphaDeg){
+  var th=((thetaDeg-(alphaDeg||0))%360+360)%360, mu=Math.max(muDeg,0.0001);
+  function ramp(t,t0,from,to){return from+(to-from)*clamp((t-t0)/mu,0,1);}
+  if(th<mu)return ramp(th,0,0,Id_A);
+  if(th<120)return Id_A;
+  if(th<120+mu)return ramp(th,120,Id_A,0);
+  if(th<180)return 0;
+  if(th<180+mu)return ramp(th,180,0,-Id_A);
+  if(th<300)return -Id_A;
+  if(th<300+mu)return ramp(th,300,-Id_A,0);
+  return 0;
+}
+function iaWaveform(p,n){
+  n=n||720;var out=new Array(n),pulses=p.pulses||6;
+  for(var i=0;i<n;i++){var th=i/n*360;
+    var v=iaOne(th,p.Id_A,p.muDeg,p.alphaDeg);
+    if(pulses===12){
+      /* Y/Delta bridge line current: difference of two delta winding currents,
+         which cancels 5th/7th harmonics while fundamentals add. */
+      v+=(iaOne(th-30,p.Id_A,p.muDeg,p.alphaDeg)-iaOne(th-150,p.Id_A,p.muDeg,p.alphaDeg))/Math.sqrt(3);
+    }
+    out[i]=v;}
+  return out;
+}
+/* DFT over exactly one cycle. Returns [{order,amp}] amp = peak amplitude; order 0 = mean. */
+function harmonics(samples,maxOrder){
+  var n=samples.length,out=[],k,i;
+  var mean=0;for(i=0;i<n;i++)mean+=samples[i];mean/=n;
+  out.push({order:0,amp:mean});
+  for(k=1;k<=maxOrder;k++){
+    var a=0,b=0;
+    for(i=0;i<n;i++){var t=2*Math.PI*k*i/n;a+=samples[i]*Math.cos(t);b+=samples[i]*Math.sin(t);}
+    out.push({order:k,amp:Math.hypot(2*a/n,2*b/n)});
+  }
+  return out;
+}
+function thdPct(h,from,to){
+  var fund=h[1].amp;if(fund===0)return 0;var s=0;
+  for(var k=from;k<=to&&k<h.length;k++)s+=h[k].amp*h[k].amp;
+  return Math.sqrt(s)/fund*100;
+}
+
+/* ---------- MMC core ---------- */
+function mmcSim(p){
+  var N=p.N,C=p.C_mF/1000,Vdc=p.Vdc_kV*1000,m=p.m,Ipk=p.Ipk_A;
+  var phi=(p.pfAngleDeg==null?20:p.pfAngleDeg)*DEG;
+  var cycles=p.cycles||6,spc=p.stepsPerCycle||360,f=p.freq||50;
+  var balancing=p.balancing!==false;
+  var Vsm=Vdc/N,dt=1/(f*spc),steps=cycles*spc;
+  var a=Ipk/2, I0=m*a*Math.cos(phi)/2;                  // DC arm current from power balance
+  var up=[],lo=[],i;
+  for(i=0;i<N;i++){var pert=1+0.02*Math.sin(i*2.3+0.7);up.push(Vsm*pert);lo.push(Vsm*(2-pert));}
+  function pickInserted(caps,n,iArm){
+    var idx=caps.map(function(_,j){return j;});
+    if(balancing){
+      idx.sort(function(x,y){return iArm>0?caps[x]-caps[y]:caps[y]-caps[x];});
+    }
+    var set={};for(var j=0;j<n;j++)set[idx[j]]=true;return set;
+  }
+  var trace=[],vout=[],lastStart=steps-spc;
+  var maxDev=0;
+  for(var s=0;s<steps;s++){
+    var th=2*Math.PI*(s%spc)/spc;
+    var nUp=clamp(Math.round((N/2)*(1-m*Math.sin(th))),0,N);
+    var nLo=clamp(N-nUp,0,N);
+    var iUp=I0+a*Math.sin(th-phi), iLo=I0-a*Math.sin(th-phi);
+    var setUp=pickInserted(up,nUp,iUp), setLo=pickInserted(lo,nLo,iLo);
+    var sumUp=0,sumLo=0,mn=Infinity,mx=-Infinity,mean=0;
+    for(i=0;i<N;i++){
+      if(setUp[i]){up[i]+=iUp*dt/C;sumUp+=up[i];}
+      if(setLo[i]){lo[i]+=iLo*dt/C;sumLo+=lo[i];}
+      mn=Math.min(mn,up[i]);mx=Math.max(mx,up[i]);mean+=up[i];
+    }
+    mean/=N;
+    maxDev=Math.max(maxDev,Math.max(Math.abs(mx-Vsm),Math.abs(mn-Vsm))/Vsm*100);
+    if(s%6===0)trace.push({t:s*dt,min:mn/1000,max:mx/1000,mean:mean/1000});
+    if(s>=lastStart)vout.push((sumLo-sumUp)/2/1000);    // kV
+  }
+  var h=harmonics(vout,40);
+  var finalDev=0;for(i=0;i<N;i++)finalDev=Math.max(finalDev,Math.abs(up[i]-Vsm)/Vsm*100);
+  return {Vsm_kV:Vsm/1000,levels:N+1,capUp_kV:up.map(function(v){return v/1000;}),
+          capLo_kV:lo.map(function(v){return v/1000;}),
+          meanCap_kV:up.reduce(function(x,y){return x+y;},0)/N/1000,
+          maxDevPct:maxDev,finalDevPct:finalDev,
+          thdPct:thdPct(h,2,40),fundamental_kV:h[1].amp,
+          trace:trace,vout_kV:vout,harmonics:h,I0_A:I0};
+}
+/* two-level SPWM comparison (teaching): THD of switched voltage */
+function spwm(p){
+  var m=p.m,cr=p.carrierRatio||21,n=3600,out=new Array(n);
+  for(var i=0;i<n;i++){var th=2*Math.PI*i/n;
+    var tri=2*Math.abs(2*((cr*th/(2*Math.PI))%1)-1)-1;
+    out[i]=(m*Math.sin(th)>=tri?0.5:-0.5);}
+  var h=harmonics(out,60);
+  return {thdPct:thdPct(h,2,60),fundamental:h[1].amp,samples:out};
+}
+
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var state={lcc:null,mmc:null};
+function fmt(x,d){return (x==null||!isFinite(x))?"–":x.toFixed(d==null?1:d);}
+function ctx2d(cv){try{return cv&&cv.getContext?cv.getContext("2d"):null;}catch(e){return null;}}
+function axes(c,W,H,pad){
+  c.strokeStyle="#24365c";c.lineWidth=1;c.beginPath();
+  c.moveTo(pad,8);c.lineTo(pad,H-pad);c.lineTo(W-8,H-pad);c.stroke();
+}
+function drawWave(vd,ia,mu,alpha){
+  var cv=$("cvWave"),c=ctx2d(cv);if(!c)return;
+  var W=cv.width,H=cv.height,pad=44;c.clearRect(0,0,W,H);axes(c,W,H,pad);
+  var vmax=Math.max.apply(null,vd.map(Math.abs))*1.15||1;
+  var imax=Math.max.apply(null,ia.map(Math.abs))||1;
+  var midY=(H-pad)/2+4,scaleY=(H-pad-16)/2;
+  /* overlap shading: first mu deg of each 60-deg segment after firing */
+  c.fillStyle="rgba(248,113,113,0.13)";
+  for(var k=0;k<6;k++){var x0=pad+((alpha+k*60)%360)/360*(W-pad-10);
+    var wpx=mu/360*(W-pad-10);c.fillRect(x0,8,Math.max(wpx,1),H-pad-8);}
+  c.strokeStyle="#33477a";c.beginPath();c.moveTo(pad,midY);c.lineTo(W-8,midY);c.stroke();
+  function plot(arr,max,color){
+    c.strokeStyle=color;c.lineWidth=2;c.beginPath();
+    for(var i=0;i<arr.length;i++){var x=pad+i/(arr.length-1)*(W-pad-10);
+      var y=midY-arr[i]/max*scaleY;i?c.lineTo(x,y):c.moveTo(x,y);}
+    c.stroke();}
+  plot(vd,vmax,"#ffb020");plot(ia,imax,"#38bdf8");
+  c.fillStyle="#93a5c9";c.font="12px system-ui";
+  c.fillText("θ 0°",pad,H-8);c.fillText("180°",pad+(W-pad)/2-14,H-8);c.fillText("360°",W-44,H-8);
+  c.fillText("v_d ±"+fmt(vmax,0)+" kV",6,18);c.fillText("i_a ±"+fmt(imax,0)+" A",6,34);
+}
+function drawBars(cvId,vals,labels,color){
+  var cv=$(cvId),c=ctx2d(cv);if(!c)return;
+  var W=cv.width,H=cv.height,pad=36;c.clearRect(0,0,W,H);axes(c,W,H,pad);
+  var max=Math.max.apply(null,vals.concat([1]))*1.15;
+  var bw=(W-pad-14)/vals.length;
+  c.font="11px system-ui";
+  for(var i=0;i<vals.length;i++){
+    var h=vals[i]/max*(H-pad-24),x=pad+6+i*bw;
+    c.fillStyle=color;c.fillRect(x,H-pad-h,Math.max(bw-6,2),h);
+    c.fillStyle="#93a5c9";c.fillText(labels[i],x,H-pad+15);
+    if(vals[i]>0.05)c.fillText(fmt(vals[i],vals[i]<10?1:0),x,H-pad-h-4);
+  }
+}
+function drawTrace(trace,Vsm){
+  var cv=$("cvCap"),c=ctx2d(cv);if(!c||!trace.length)return;
+  var W=cv.width,H=cv.height,pad=48;c.clearRect(0,0,W,H);axes(c,W,H,pad);
+  var lo=Math.min.apply(null,trace.map(function(p){return p.min;}));
+  var hi=Math.max.apply(null,trace.map(function(p){return p.max;}));
+  var span=Math.max(hi-lo,Vsm*0.04);lo-=span*0.15;hi+=span*0.15;
+  function X(i){return pad+i/(trace.length-1)*(W-pad-10);}
+  function Y(v){return 10+(hi-v)/(hi-lo)*(H-pad-20);}
+  c.fillStyle="rgba(167,139,250,0.30)";c.beginPath();
+  trace.forEach(function(p,i){i?c.lineTo(X(i),Y(p.max)):c.moveTo(X(i),Y(p.max));});
+  for(var i=trace.length-1;i>=0;i--)c.lineTo(X(i),Y(trace[i].min));
+  c.closePath();c.fill();
+  c.strokeStyle="#34d399";c.lineWidth=2;c.beginPath();
+  trace.forEach(function(p,i){i?c.lineTo(X(i),Y(p.mean)):c.moveTo(X(i),Y(p.mean));});
+  c.stroke();
+  c.strokeStyle="#ffb020";c.setLineDash([5,4]);c.beginPath();
+  c.moveTo(pad,Y(Vsm));c.lineTo(W-8,Y(Vsm));c.stroke();c.setLineDash([]);
+  c.fillStyle="#93a5c9";c.font="12px system-ui";
+  c.fillText(fmt(hi,1)+" kV",4,18);c.fillText(fmt(lo,1)+" kV",4,H-pad);
+  c.fillText("額定 "+fmt(Vsm,1)+" kV",W-110,Y(Vsm)-6);
+  c.fillText("時間 →（6 週期）",W-130,H-8);
+}
+function drawVout(vout){
+  var cv=$("cvVout"),c=ctx2d(cv);if(!c||!vout.length)return;
+  var W=cv.width,H=cv.height,pad=48;c.clearRect(0,0,W,H);axes(c,W,H,pad);
+  var max=Math.max.apply(null,vout.map(Math.abs))*1.15||1;
+  var midY=(H-pad)/2+4,scaleY=(H-pad-16)/2;
+  c.strokeStyle="#33477a";c.beginPath();c.moveTo(pad,midY);c.lineTo(W-8,midY);c.stroke();
+  c.strokeStyle="#38bdf8";c.lineWidth=2;c.beginPath();
+  vout.forEach(function(v,i){var x=pad+i/(vout.length-1)*(W-pad-10);
+    var y=midY-v/max*scaleY;i?c.lineTo(x,y):c.moveTo(x,y);});
+  c.stroke();
+  c.fillStyle="#93a5c9";c.font="12px system-ui";
+  c.fillText("±"+fmt(max,0)+" kV",6,18);c.fillText("0°",pad,H-8);c.fillText("360°",W-46,H-8);
+}
+function beep(freq){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    var ac=new AC(),o=ac.createOscillator(),g=ac.createGain();
+    o.frequency.value=freq||880;g.gain.value=0.05;
+    o.connect(g);g.connect(ac.destination);o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+0.35);
+    o.stop(ac.currentTime+0.4);
+  }catch(e){}
+}
+function updateLCC(){
+  var p={Vll_kV:+$("inVll").value,alphaDeg:+$("inAlpha").value,
+         Id_A:+$("inId").value,Xc_ohm:+$("inXc").value,pulses:+$("inPulses").value};
+  $("vVll").textContent=p.Vll_kV;$("vAlpha").textContent=p.alphaDeg;
+  $("vId").textContent=p.Id_A;$("vXc").textContent=p.Xc_ohm;
+  var r=lcc(p);state.lcc=r;state.lccParams=p;
+  $("kVd0").textContent=fmt(r.Vd0_kV,1);
+  $("kVd").textContent=fmt(r.Vd_kV,1);
+  $("kMu").textContent=fmt(r.muDeg,1);
+  $("kGamma").textContent=fmt(r.gammaDeg,1);
+  $("kP").textContent=fmt(r.P_MW,0);
+  $("kQ").textContent=fmt(r.Q_Mvar,0);
+  var mode=p.alphaDeg<90?"整流運轉（交流→直流）":(p.alphaDeg>90?"逆變運轉（直流→交流）":"α=90°，平均直流電壓約僅剩換相壓降");
+  var tag,msg;
+  if(r.clamped){tag='<span class="tag bad">超出模型範圍</span>';msg=" √2·X<sub>c</sub>·I<sub>d</sub>/V<sub>LL</sub> 過大，重疊角公式已飽和（示意模型極限），實務上換流器無法在此條件運轉。";}
+  else if(r.commutationRisk){tag='<span class="tag bad">⚠️ 換相失敗風險</span>';msg=" γ = "+fmt(r.gammaDeg,1)+"° 小於教學示意門檻 15°，晶閘管可能來不及恢復阻斷而發生換相失敗。";}
+  else if(p.alphaDeg>90){tag='<span class="tag ok">逆變裕度足夠（示意）</span>';msg=" γ = "+fmt(r.gammaDeg,1)+"°，高於 15° 示意門檻。";}
+  else{tag='<span class="tag ok">整流運轉</span>';msg=" μ = "+fmt(r.muDeg,1)+"°，重疊造成直流電壓下降 (3/π)·X<sub>c</sub>·I<sub>d</sub>。";}
+  $("verdict").innerHTML=tag+" <b>"+mode+"</b>。"+msg+
+    " 位移因數 cos φ ≈ "+fmt(r.cosPhi,3)+"（φ≈"+fmt(r.phiDeg,1)+"°，近似）。";
+  var vd=vdWaveform(Object.assign({},p,{muDeg:r.muDeg}),720);
+  var ia=iaWaveform(Object.assign({},p,{muDeg:r.muDeg}),720);
+  drawWave(vd,ia,r.muDeg,p.alphaDeg);
+  /* harmonics */
+  var hI=harmonics(ia,25),hV=harmonics(vd,25);
+  var orders=[1,3,5,7,9,11,13,17,19,23,25];
+  drawBars("cvHarmI",orders.map(function(k){return hI[1].amp?hI[k].amp/hI[1].amp*100:0;}),
+           orders.map(String),"#38bdf8");
+  var vOrders=[6,12,18,24];
+  drawBars("cvHarmV",vOrders.map(function(k){return Math.abs(hV[0].amp)>1?hV[k].amp/Math.abs(hV[0].amp)*100:0;}),
+           vOrders.map(String),"#ffb020");
+  $("thdI").textContent="交流電流 THD（2–25 次）≈ "+fmt(thdPct(hI,2,25),1)+"%；基波峰值 "+fmt(hI[1].amp,0)+" A。"+
+    (p.pulses===12?"12 脈波下 5、7 次應接近零。":"6 脈波特徵諧波 5、7、11、13 次明顯。");
+  var dom=vOrders.reduce(function(b,k){return hV[k].amp>hV[b].amp?k:b;},6);
+  $("thdV").textContent="直流漣波主導次數："+dom+" 次（"+fmt(hV[dom].amp,2)+" kV 峰值）；v_d 平均值 "+fmt(hV[0].amp,1)+" kV，應與上方 V_d 一致（模型自我驗證）。";
+  var tb=$("harmTable").querySelector("tbody");tb.innerHTML="";
+  [1,5,7,11,13,17,19,23,25].forEach(function(k){
+    var tr=document.createElement("tr");
+    var pctI=hI[1].amp?hI[k].amp/hI[1].amp*100:0;
+    var pctV=Math.abs(hV[0].amp)>1?hV[k].amp/Math.abs(hV[0].amp)*100:0;
+    tr.innerHTML="<td>"+k+"</td><td>"+fmt(hI[k].amp,0)+"</td><td>"+fmt(pctI,2)+"</td><td>"+
+      (k===1?"100":fmt(100/k,2))+"</td><td>"+fmt(hV[k].amp,2)+"</td><td>"+fmt(pctV,2)+"</td>";
+    tb.appendChild(tr);
+  });
+  state.hI=hI;state.hV=hV;
+}
+function updateMMC(){
+  var p={N:+$("inN").value,m:+$("inM").value,C_mF:+$("inC").value,
+         Ipk_A:+$("inIpk").value,Vdc_kV:+$("inVdc").value,
+         balancing:$("inBal").value==="on",cycles:6,stepsPerCycle:360,pfAngleDeg:20};
+  $("vN").textContent=p.N;$("vM").textContent=p.m.toFixed(2);
+  $("vC").textContent=p.C_mF;$("vIpk").textContent=p.Ipk_A;$("vVdc").textContent=p.Vdc_kV;
+  var r=mmcSim(p);state.mmc=r;state.mmcParams=p;
+  $("kVsm").textContent=fmt(r.Vsm_kV,1);
+  $("kLevels").textContent=r.levels;
+  $("kDev").textContent=fmt(r.maxDevPct,2);
+  $("kThd").textContent=fmt(r.thdPct,2);
+  $("mmcVerdict").innerHTML=p.balancing
+    ?'<span class="tag ok">平衡開啟</span> 排序演算法使電容電壓偏差維持在約 '+fmt(r.maxDevPct,2)+'% 內，初始 ±2% 擾動被逐步拉回。'
+    :'<span class="tag bad">平衡關閉（對照組）</span> 固定投入前 n 個使各子模組充放電不均，偏差擴大至約 '+fmt(r.maxDevPct,1)+'%，長期將導致過壓／欠壓——這正是需要平衡演算法的原因。';
+  drawTrace(r.trace,r.Vsm_kV);
+  drawVout(r.vout_kV);
+  var sp=spwm({m:p.m,carrierRatio:21});
+  $("spwmNote").textContent="對照（示意）：兩電平 SPWM（載波比 21）未濾波電壓 THD（2–60 次）約 "+fmt(sp.thdPct,0)+
+    "%，遠高於 MMC 的 "+fmt(r.thdPct,2)+"%，故 MMC 通常不需大型交流濾波器。N 越大，階梯越細、THD 越低。";
+}
+var presets={
+  rect:{Vll:210,alpha:15,Id:2000,Xc:12},
+  inv:{Vll:210,alpha:140,Id:2000,Xc:12},
+  weak:{Vll:210,alpha:15,Id:2500,Xc:35},
+  fail:{Vll:200,alpha:140,Id:2500,Xc:12}
+};
+document.querySelectorAll("[data-preset]").forEach(function(b){
+  b.addEventListener("click",function(){
+    var s=presets[b.getAttribute("data-preset")];if(!s)return;
+    $("inVll").value=s.Vll;$("inAlpha").value=s.alpha;$("inId").value=s.Id;$("inXc").value=s.Xc;
+    updateLCC();
+    if(state.lcc&&state.lcc.commutationRisk)beep(440);
+  });
+});
+["inVll","inAlpha","inId","inXc","inPulses"].forEach(function(id){
+  $(id).addEventListener("input",updateLCC);$(id).addEventListener("change",updateLCC);});
+["inN","inM","inC","inIpk","inVdc","inBal"].forEach(function(id){
+  $(id).addEventListener("input",updateMMC);$(id).addEventListener("change",updateMMC);});
+updateLCC();updateMMC();
+
+window.__app={lcc:lcc,vdWaveform:vdWaveform,iaWaveform:iaWaveform,vdOne:vdOne,iaOne:iaOne,
+  harmonics:harmonics,thdPct:thdPct,mmcSim:mmcSim,spwm:spwm,state:state,
+  updateLCC:updateLCC,updateMMC:updateMMC};
+</script>
+</body>
+</html>
